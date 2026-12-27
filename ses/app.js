@@ -1,4 +1,5 @@
 import { joinRoom } from './vendor/trystero.js'
+import { createDirectRoom } from './direct.js'
 
 const APP_ID = 'kamp-telsizi-v1'
 const WEB_URL = 'https://m-emir2133.github.io/ses/'
@@ -24,6 +25,7 @@ const save = () => store.set('settings', S)
 
 // ---------- Durum ----------
 let room = null, info = null
+let direct = false // sunucusuz modda mıyız?
 let monitor = null
 let ctx = null, gate = null, micSrc = null, rawStream = null, sendStream = null
 let muted = false, deaf = false, pttDown = false, gateOpen = false
@@ -42,6 +44,8 @@ function initLobby() {
     $('room').value = `${pick()}-${pick()}-${Math.floor(100 + Math.random() * 900)}`
   }
   $('join').onclick = join
+  $('direct-host').onclick = () => joinDirect(true)
+  $('direct-guest').onclick = () => joinDirect(false)
   for (const id of ['name', 'room']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') join() })
 }
 
@@ -54,26 +58,48 @@ async function join() {
   if (!name) return ($('lobby-err').textContent = 'Bir isim yaz.')
   if (code.length < 3) return ($('lobby-err').textContent = 'Oda kodu en az 3 karakter olmalı.')
   S.name = name; S.room = code; save()
-  $('join').disabled = true
+  if (!await prepareAudio()) return
+  history.replaceState(null, '', '#oda=' + encodeURIComponent(code))
+  setJoinText('Bağlanıyor…')
+  await startRoom(code)
+  enterCall(code)
+}
+
+// Sunucusuz mod: host = davet kodunu üreten, değilse davet koduyla katılan
+async function joinDirect(host) {
+  const name = $('name').value.trim().slice(0, 20)
+  $('lobby-err').textContent = ''
+  if (!name) return ($('lobby-err').textContent = 'Bir isim yaz.')
+  S.name = name; save()
+  if (!await prepareAudio()) return
+  direct = true
+  wireRoom(createDirectRoom(sendStream))
+  enterCall('Sunucusuz oda')
+  showDirect(host ? 'host' : 'guest')
+}
+
+async function prepareAudio() {
   setJoinText('Mikrofon açılıyor…')
   try {
     await startAudio()
+    return true
   } catch (e) {
     console.error(e)
     $('lobby-err').textContent = e && e.name === 'NotAllowedError'
       ? 'Mikrofon izni verilmedi. Adres çubuğundaki kilit simgesinden izin ver.'
       : 'Mikrofon açılamadı: ' + (e && e.message || e)
-    $('join').disabled = false
     setJoinText()
-    return
+    return false
   }
-  history.replaceState(null, '', '#oda=' + encodeURIComponent(code))
-  setJoinText('Bağlanıyor…')
-  await startRoom(code)
+}
+
+function enterCall(label) {
   syncPttKey()
   showScreen('call')
-  $('room-label').textContent = code
-  $('join').disabled = false
+  $('room-label').textContent = label
+  $('copy-link').classList.toggle('hidden', direct)
+  $('direct').classList.toggle('hidden', !direct)
+  $('alone').textContent = direct ? 'Henüz kimse yok.' : 'Henüz kimse yok. Davet linkini paylaş.'
   setJoinText()
   renderSelf()
   fillDevices()
@@ -178,7 +204,11 @@ async function startRoom(code) {
     turn.unshift({ urls: S.turnUrl.trim(), username: S.turnUser || undefined, credential: S.turnPass || undefined })
   }
   if (turn.length) cfg.turnConfig = turn
-  room = joinRoom(cfg, code)
+  wireRoom(joinRoom(cfg, code))
+}
+
+function wireRoom(r) {
+  room = r
   info = room.makeAction('info')
 
   info.onMessage((d, { peerId }) => {
@@ -197,18 +227,21 @@ async function startRoom(code) {
     info.send(myInfo(), { target: peerId }).catch(() => {})
     beep(true)
     updateStatus()
+    if (direct && !room.hasInvite()) showDirect('connected')
   })
 
   room.onPeerLeave(({ peerId }) => {
     removePeer(peerId)
     beep(false)
     updateStatus()
+    if (direct && !peers.size && !room.hasInvite()) showDirect('lost')
   })
 
   room.onPeerStream((stream, { peerId }) => attachStream(ensurePeer(peerId), stream))
 
   room.onError(err => {
     console.warn('room error', err)
+    if (direct) return directFailed(err.code)
     if (err.code === 'peer-connect-failed') {
       toast('Bir kişiyle doğrudan bağlantı kurulamadı. Ayarlar > Gelişmiş > TURN gerekebilir.')
     } else if (err.code === 'relay-failed') {
@@ -219,6 +252,103 @@ async function startRoom(code) {
   loops.push(setInterval(tickLevels, 90))
   loops.push(setInterval(tickStats, 2000))
   updateStatus()
+}
+
+// ---------- Sunucusuz mod: davet / cevap kodu ----------
+const DIRECT_ERR = {
+  'bad-code': 'Kod eksik ya da bozuk. Kodun tamamını kopyaladığından emin ol.',
+  'is-invite': 'Bu bir davet kodu. Buraya arkadaşının gönderdiği cevap kodu gelecek.',
+  'is-answer': 'Bu bir cevap kodu. Buraya davet kodu gelecek.',
+  'other-invite': 'Bu cevap eski bir davete ait. Arkadaşına yukarıdaki yeni kodu gönder.',
+  'own-invite': 'Bu senin kendi davet kodun. Bunu arkadaşına göndermelisin.',
+  'already': 'Bu kişi zaten bağlı.'
+}
+const directErr = t => { $('direct-err').textContent = t || '' }
+
+function showDirect(step) {
+  directErr()
+  const show = (id, v) => $(id).classList.toggle('hidden', !v)
+  show('direct-host-box', step === 'host')
+  show('direct-guest-box', step === 'guest')
+  show('direct-more', step === 'connected' || step === 'lost')
+  $('direct-in').value = ''
+  $('direct-out').value = ''
+  if (step === 'host') newInvite()
+  if (step === 'guest') {
+    show('direct-answer', false)
+    $('direct-make').disabled = false
+    $('direct-in').focus()
+  }
+}
+
+async function newInvite() {
+  const r = room
+  $('direct-invite').value = ''
+  $('direct-invite').placeholder = 'Kod hazırlanıyor…'
+  $('direct-reply').value = ''
+  $('direct-copy').disabled = $('direct-connect').disabled = true
+  $('direct-connect').textContent = 'Bağlan'
+  try {
+    const code = await r.createInvite()
+    if (room !== r) return
+    $('direct-invite').value = code
+    $('direct-copy').disabled = $('direct-connect').disabled = false
+  } catch (e) {
+    if (e.code !== 'cancelled' && room === r) directErr('Davet kodu üretilemedi: ' + (e.message || e))
+  }
+}
+
+async function connectReply() {
+  directErr()
+  $('direct-connect').disabled = true
+  try {
+    await room.acceptAnswer($('direct-reply').value)
+    $('direct-connect').textContent = 'Bağlanıyor…'
+  } catch (e) {
+    $('direct-connect').disabled = false
+    directErr(DIRECT_ERR[e.code] || String(e.message || e))
+  }
+}
+
+async function makeReply() {
+  directErr()
+  $('direct-make').disabled = true
+  const r = room
+  try {
+    const code = await r.answerInvite($('direct-in').value)
+    if (room !== r) return
+    $('direct-out').value = code
+    $('direct-answer').classList.remove('hidden')
+  } catch (e) {
+    if (room === r) directErr(DIRECT_ERR[e.code] || String(e.message || e))
+  }
+  $('direct-make').disabled = false
+}
+
+function directFailed(code) {
+  if (code === 'peer-connect-failed') return toast('Odadaki bir kişiyle doğrudan bağlantı kurulamadı.')
+  if (peers.size) return toast('Yeni kişiyle doğrudan bağlantı kurulamadı.')
+  if (code === 'direct-failed') {
+    showDirect('host')
+    directErr('Doğrudan bağlantı kurulamadı. Yeni kodla bir kez daha dene; yine olmazsa ağlarınızdan biri buna izin vermiyor, oda koduyla katılın.')
+  } else {
+    showDirect('guest')
+    directErr('Cevap kodunun süresi doldu. Arkadaşından yeni bir davet kodu iste.')
+  }
+}
+
+async function copyText(el) {
+  try { await navigator.clipboard.writeText(el.value); toast('Kod kopyalandı ✓') }
+  catch { el.focus(); el.select(); toast('Kod seçildi, Ctrl+C ile kopyala') }
+}
+
+function initDirect() {
+  $('direct-copy').onclick = () => copyText($('direct-invite'))
+  $('direct-copy-out').onclick = () => copyText($('direct-out'))
+  $('direct-connect').onclick = connectReply
+  $('direct-make').onclick = makeReply
+  $('direct-more').onclick = () => showDirect('host')
+  for (const id of ['direct-invite', 'direct-out']) $(id).onclick = e => e.target.select()
 }
 
 const myInfo = () => ({ name: S.name, muted, deaf })
@@ -395,6 +525,7 @@ async function leave() {
   room = null; syncPttKey()
   if (r) { try { await r.leave() } catch {} }
   room = info = null
+  direct = false
   for (const id of [...peers.keys()]) removePeer(id)
   stopAudio()
   for (const el of document.querySelectorAll('#circle .seat')) el.remove()
@@ -413,7 +544,7 @@ function showScreen(name) {
 }
 
 function setJoinText(t) {
-  $('join').disabled = !!t
+  for (const id of ['join', 'direct-host', 'direct-guest']) $(id).disabled = !!t
   $('join').querySelector('.cta-text').textContent = t || 'Katıl'
 }
 
@@ -827,6 +958,7 @@ window.addEventListener('beforeunload', () => { room && room.leave() })
 
 initLobby()
 initSettings()
+initDirect()
 document.body.classList.toggle('lite', S.lite)
 updateControls()
 showScreen('lobby')

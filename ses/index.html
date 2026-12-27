@@ -75,6 +75,15 @@
       <p id="lobby-err" class="err"></p>
     </form>
 
+    <details class="direct-lobby">
+      <summary>Sunucusuz bağlan</summary>
+      <p class="hint">Oda kodu yerine, arkadaşınla davet kodu alışverişi yaparsın. Ses her zaman doğrudan aranızda gider.</p>
+      <div class="row">
+        <button id="direct-host" class="ghost-btn" type="button">Davet et</button>
+        <button id="direct-guest" class="ghost-btn" type="button">Davete katıl</button>
+      </div>
+    </details>
+
     </div>
     <p class="note">Aynı kodu yazan herkes aynı odaya girer. Kod, odanın şifresidir.</p>
   </section>
@@ -92,6 +101,38 @@
     <div class="glass list-card">
       <div class="list" id="circle"></div>
       <p class="alone" id="alone">Henüz kimse yok. Davet linkini paylaş.</p>
+    </div>
+
+    <div id="direct" class="glass direct hidden">
+      <div id="direct-host-box" class="hidden">
+        <label class="field">
+          <span class="field-label">1. Bu davet kodunu arkadaşına gönder</span>
+          <textarea id="direct-invite" rows="3" readonly spellcheck="false"></textarea>
+        </label>
+        <button id="direct-copy" class="ghost-btn" type="button">Davet kodunu kopyala</button>
+        <label class="field">
+          <span class="field-label">2. Onun gönderdiği cevap kodunu yapıştır</span>
+          <textarea id="direct-reply" rows="3" spellcheck="false" placeholder="KT1C:…"></textarea>
+        </label>
+        <button id="direct-connect" class="primary" type="button">Bağlan</button>
+      </div>
+      <div id="direct-guest-box" class="hidden">
+        <label class="field">
+          <span class="field-label">1. Arkadaşının davet kodunu yapıştır</span>
+          <textarea id="direct-in" rows="3" spellcheck="false" placeholder="KT1D:…"></textarea>
+        </label>
+        <button id="direct-make" class="primary" type="button">Cevap kodu üret</button>
+        <div id="direct-answer" class="hidden">
+          <label class="field">
+            <span class="field-label">2. Bu cevap kodunu ona geri gönder</span>
+            <textarea id="direct-out" rows="3" readonly spellcheck="false"></textarea>
+          </label>
+          <button id="direct-copy-out" class="ghost-btn" type="button">Cevap kodunu kopyala</button>
+          <p class="hint">O yapıştırınca bağlanırsınız. Bu ekranı açık bırak.</p>
+        </div>
+      </div>
+      <button id="direct-more" class="ghost-btn hidden" type="button">Birini davet et</button>
+      <p id="direct-err" class="err" role="alert"></p>
     </div>
 
     <nav class="dock glass">

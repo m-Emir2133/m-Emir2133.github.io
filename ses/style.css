@@ -194,6 +194,26 @@ select option { background: #111; }
 .seat.boosted .vol-val { color: #000; background: #fff; border-radius: 999px; padding: 1px 7px; text-align: center; }
 .alone { color: var(--dim); font-size: 13px; margin: 6px 14px 10px; }
 
+/* ---------- Sunucusuz mod ---------- */
+.direct-lobby { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 14px; }
+.direct-lobby summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); list-style: none; text-align: center; }
+.direct-lobby summary::-webkit-details-marker { display: none; }
+.direct-lobby summary:hover { color: var(--ink); }
+.direct { margin: 12px 0 16px; padding: 16px; border-radius: 26px; }
+.direct .field + .primary, .direct .primary { width: 100%; }
+.direct .ghost-btn + .field, #direct-answer { margin-top: 18px; }
+.direct #direct-more { margin-top: 0; }
+.direct .err:empty { display: none; }
+.direct .err { margin-top: 12px; }
+.direct button:disabled { opacity: 0.6; cursor: progress; }
+textarea {
+  display: block; width: 100%; padding: 12px 16px; border-radius: 16px; resize: none;
+  border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); color: var(--ink);
+  font: 12px/1.5 ui-monospace, Consolas, monospace; word-break: break-all;
+}
+textarea::placeholder { color: rgba(255, 255, 255, 0.28); }
+textarea:focus { outline: none; border-color: rgba(255, 255, 255, 0.55); }
+
 /* Kaydırıcı */
 input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; padding: 0; border: 0; background: transparent; box-shadow: none; cursor: pointer; }
 input[type=range]:focus { background: transparent; box-shadow: none; }

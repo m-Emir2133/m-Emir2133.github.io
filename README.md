@@ -34,4 +34,12 @@ Kurmak istemeyen tarayıcıdan da girebilir: https://m-emir2133.github.io/ses/ (
 | `masaustu/` | Rust / Tauri 2 masaüstü kabuğu: global bas-konuş, GitHub'dan güncelleme, NSIS tek exe kurulum |
 | `.github/workflows/masaustu.yml` | Windows derlemesi ve otomatik Release |
 
-**Bağlantı:** Kişiler halka açık Nostr sunucuları üzerinden eşleşir, sonra ses doğrudan aranızda akar. Oda kodu şifre olarak da kullanılır. Çok katı ağlarda (bazı mobil hatlar / CGNAT) doğrudan bağlantı kurulamazsa Ayarlar → Gelişmiş'ten bir TURN sunucusu girilebilir.
+**Bağlantı (oda kodu):** Kişiler halka açık Nostr sunucuları üzerinden eşleşir, sonra ses doğrudan aranızda akar. Oda kodu şifre olarak da kullanılır. Doğrudan bağlantı kurulamayan ağlarda (yurt/kampüs, bazı mobil hatlar, CGNAT) ses otomatik olarak Metered TURN sunucusu üzerinden aktarılır.
+
+**Sunucusuz mod (davet kodu):** Nostr ve TURN kullanılmaz; yalnızca dış adresi öğrenmek için STUN'a sorulur. Giriş ekranı → "Sunucusuz bağlan":
+
+1. Davet eden **Davet et**'e basar, çıkan kodu arkadaşına gönderir.
+2. Arkadaşı **Davete katıl** ile kodu yapıştırır, çıkan cevap kodunu geri gönderir.
+3. Davet eden cevap kodunu yapıştırıp **Bağlan**'a basar.
+
+Sonraki kişiler için "Birini davet et" ile yeni kod üretilir; yeni gelen odadaki herkese otomatik bağlanır. Kodlar tek kullanımlıktır ve IP adresini içerir, herkese açık yerde paylaşma. Doğrudan bağlantıya izin vermeyen ağlarda bu mod çalışmaz, oda kodunu kullanın. Kod: `ses/direct.js`.
